@@ -16,7 +16,7 @@ torna confiável por construção.
 
 ## Testar em 30 segundos
 
-    git clone https://github.com/juanpablocruz1227_AQUI/logoscript
+    git clone https://github.com/juanpablocruz1227-crypto_AQUI/logoscript
     cd logoscript
     make test
 
