@@ -1,0 +1,5 @@
+ALGORITHMUS main() -> NICHIL
+INITIUM
+  VARIABILIS leitura : DUBIUM := sensor.lege()
+  APPARATUS.emitte(pulso_baseado_em(leitura))
+FINIS

@@ -1,0 +1,7 @@
+ALGORITHMUS main() -> NICHIL
+INITIUM
+  VARIABILIS leitura : DUBIUM := sensor.lege()
+  SI leitura TUNC
+    SCRIBERE("ok")
+  FINIS_SI
+FINIS

@@ -1,0 +1,10 @@
+ALGORITHMUS main() -> NICHIL
+INITIUM
+  VARIABILIS leitura : DUBIUM := sensor.lege()
+  VARIABILIS decisao : LOGICUS := DECIDERE_HUMANO(leitura, "pol_v1")
+  SI decisao TUNC
+    APPARATUS.emitte(pulso)
+  ALITER
+    MINA("bloqueado")
+  FINIS_SI
+FINIS

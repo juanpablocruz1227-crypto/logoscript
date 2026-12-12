@@ -1,0 +1,28 @@
+# Binários
+logos_parser
+logos_vcgen
+logos_runtime
+test_lexer
+test_parser
+test_typechecker
+test_planus
+
+# Build
+*.o
+*.a
+*.so
+build/
+
+# Artefatos gerados
+*.planus
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+logos_lexer
+teste.logos
