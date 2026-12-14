@@ -1,0 +1,53 @@
+{
+  "version": "0.2",
+  "generated_at": "2026-12-14T21:08:59Z",
+  "elapsed_seconds": 543.4,
+  "fuzz": {
+    "generated": 5000,
+    "accepted": 842,
+    "rejected": 4158,
+    "crashes": 0,
+    "timeouts": 0
+  },
+  "property_testing": {
+    "SI_DUBIUM_REJECTED": {
+      "generated": 200,
+      "rejected": 200,
+      "wrongly_accepted": 0,
+      "crashes": 0,
+      "timeouts": 0,
+      "score": 1.0
+    },
+    "DUBIUM_PHYSICUS_REJECTED": {
+      "generated": 200,
+      "rejected": 200,
+      "wrongly_accepted": 0,
+      "crashes": 0,
+      "timeouts": 0,
+      "score": 1.0
+    },
+    "TYPE_MISMATCH_REJECTED": {
+      "generated": 200,
+      "rejected": 200,
+      "wrongly_accepted": 0,
+      "crashes": 0,
+      "timeouts": 0,
+      "score": 1.0
+    },
+    "DECIDERE_MALFORMED_REJECTED": {
+      "generated": 200,
+      "rejected": 200,
+      "wrongly_accepted": 0,
+      "crashes": 0,
+      "timeouts": 0,
+      "score": 1.0
+    }
+  },
+  "mutation_testing": {
+    "generated": 19,
+    "caught": 14,
+    "survived": 5,
+    "errors": 1,
+    "score": 0.7368421052631579
+  }
+}

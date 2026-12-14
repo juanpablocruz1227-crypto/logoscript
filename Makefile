@@ -46,3 +46,11 @@ clean:
 > rm -f $(BINS) $(TESTS)
 
 .PHONY: all test clean
+
+evidence: all
+> @python3 harness/auto_evidence.py --fuzz 5000 --prop 200 --mut 20
+
+evidence-quick: all
+> @python3 harness/auto_evidence.py --quick
+
+.PHONY: evidence evidence-quick

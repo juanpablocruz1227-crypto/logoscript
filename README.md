@@ -20,7 +20,7 @@ torna confiável por construção.
     cd logoscript
     make test
 
-68 testes, 5 componentes, pipeline completo.
+89 testes, 5 componentes, pipeline completo.
 
 ## O que funciona
 
@@ -36,7 +36,7 @@ Pipeline: `.logos` → Lexer → Parser → TypeChecker → VCGen → `.planus` 
 - **VCGen** — emite `.planus` com hash + assinatura
 - **Runtime** — valida `.planus`, **recusa** executar se adulterado
 
-**68 testes** (19 lexer + 17 parser + 14 type checker + 18 planus).
+**89 testes** (19 lexer + 17 parser + 14 type checker + 18 planus).
 
 ## Exemplo
 
