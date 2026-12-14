@@ -20,7 +20,7 @@ torna confiável por construção.
     cd logoscript
     make test
 
-89 testes, 5 componentes, pipeline completo.
+71 testes, 5 componentes, pipeline completo.
 
 ## O que funciona
 
@@ -36,7 +36,7 @@ Pipeline: `.logos` → Lexer → Parser → TypeChecker → VCGen → `.planus` 
 - **VCGen** — emite `.planus` com hash + assinatura
 - **Runtime** — valida `.planus`, **recusa** executar se adulterado
 
-**89 testes** (19 lexer + 17 parser + 14 type checker + 18 planus).
+**71 testes** (19 lexer + 17 parser + 14 type checker + 18 planus).
 
 ## Exemplo
 
@@ -78,3 +78,12 @@ Pipeline: `.logos` → Lexer → Parser → TypeChecker → VCGen → `.planus` 
 ## Licença
 
 MIT.
+
+## Evidência empírica (v0.2)
+
+Ver [EVIDENCE.json](EVIDENCE.json) para resultados de:
+- **Fuzzing:** 5000 programas aleatórios, 0 crashes
+- **Property testing:** 4 invariantes × 200 variações, 100% de rejeição
+- **Mutation testing:** 73.7% mutation score (19 mutações, 14 pegas)
+
+Rodar localmente: `make evidence` (full, ~9 min) ou `make evidence-quick` (~3 min).
