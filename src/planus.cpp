@@ -1,17 +1,8 @@
 #include "planus.hpp"
+#include <sodium.h>
 #include <sstream>
-#include <iomanip>
 
 namespace logos {
-
-uint64_t fnv1a(const std::string& data) {
-    uint64_t h = 1469598103934665603ULL;
-    for (unsigned char c : data) {
-        h ^= c;
-        h *= 1099511628211ULL;
-    }
-    return h;
-}
 
 std::string canonical_content(const Planus& p) {
     std::ostringstream os;
@@ -21,24 +12,67 @@ std::string canonical_content(const Planus& p) {
     return os.str();
 }
 
-uint64_t compute_hash(const Planus& p) {
-    return fnv1a(canonical_content(p));
+std::string compute_hash(const Planus& p) {
+    if (sodium_init() < 0) return "";
+    std::string content = canonical_content(p);
+    unsigned char digest[crypto_hash_sha256_BYTES];
+    crypto_hash_sha256(digest, (const unsigned char*)content.data(), content.size());
+    char hex[crypto_hash_sha256_BYTES * 2 + 1];
+    sodium_bin2hex(hex, sizeof(hex), digest, sizeof(digest));
+    return std::string(hex);
 }
 
-std::string compute_signature(const Planus& p) {
-    uint64_t h = compute_hash(p);
-    std::ostringstream os;
-    os << "LOGOS-V0.1-" << std::hex << std::setw(16) << std::setfill('0') << h;
-    return os.str();
+std::string compute_signature(const Planus& p, const std::string& private_key_hex) {
+    if (sodium_init() < 0) return "";
+    unsigned char sk[crypto_sign_SECRETKEYBYTES];
+    if (sodium_hex2bin(sk, sizeof(sk), private_key_hex.c_str(), private_key_hex.size(), NULL, NULL, NULL) != 0) return "";
+    std::string content = canonical_content(p);
+    unsigned char sig[crypto_sign_BYTES];
+    unsigned long long siglen = 0;
+    if (crypto_sign_detached(sig, &siglen, (const unsigned char*)content.data(), content.size(), sk) != 0) return "";
+    char hex[crypto_sign_BYTES * 2 + 1];
+    sodium_bin2hex(hex, sizeof(hex), sig, siglen);
+    return std::string(hex);
+}
+
+bool verify_signature(const Planus& p, const std::string& public_key_hex, std::string& err) {
+    if (sodium_init() < 0) { err = "sodium_init failed"; return false; }
+    unsigned char pk[crypto_sign_PUBLICKEYBYTES];
+    if (sodium_hex2bin(pk, sizeof(pk), public_key_hex.c_str(), public_key_hex.size(), NULL, NULL, NULL) != 0) {
+        err = "public key hex invalido"; return false;
+    }
+    unsigned char sig[crypto_sign_BYTES];
+    if (sodium_hex2bin(sig, sizeof(sig), p.signature.c_str(), p.signature.size(), NULL, NULL, NULL) != 0) {
+        err = "signature hex invalido"; return false;
+    }
+    std::string content = canonical_content(p);
+    if (crypto_sign_verify_detached(sig, (const unsigned char*)content.data(), content.size(), pk) != 0) {
+        err = "assinatura invalida (chave errada ou arquivo adulterado)"; return false;
+    }
+    return true;
+}
+
+bool generate_keypair(std::string& priv_hex, std::string& pub_hex, std::string& err) {
+    if (sodium_init() < 0) { err = "sodium_init failed"; return false; }
+    unsigned char pk[crypto_sign_PUBLICKEYBYTES];
+    unsigned char sk[crypto_sign_SECRETKEYBYTES];
+    if (crypto_sign_keypair(pk, sk) != 0) { err = "keypair failed"; return false; }
+    char pk_hex[crypto_sign_PUBLICKEYBYTES * 2 + 1];
+    char sk_hex[crypto_sign_SECRETKEYBYTES * 2 + 1];
+    sodium_bin2hex(pk_hex, sizeof(pk_hex), pk, sizeof(pk));
+    sodium_bin2hex(sk_hex, sizeof(sk_hex), sk, sizeof(sk));
+    priv_hex = sk_hex;
+    pub_hex = pk_hex;
+    return true;
 }
 
 std::string serialize_planus(const Planus& p) {
     std::ostringstream os;
-    os << "PLANUS v0.1\n";
+    os << "PLANUS v0.2\n";
     os << "program:" << p.program << "\n";
     os << "algorithms:" << p.algorithms << "\n";
     for (auto& inv : p.invariants) os << "invariant:" << inv << "\n";
-    os << "hash:" << std::hex << std::setw(16) << std::setfill('0') << p.hash << std::dec << "\n";
+    os << "hash:" << p.hash << "\n";
     os << "signature:" << p.signature << "\n";
     return os.str();
 }
@@ -46,16 +80,12 @@ std::string serialize_planus(const Planus& p) {
 bool deserialize_planus(const std::string& text, Planus& out, std::string& err) {
     std::istringstream is(text);
     std::string line;
-    bool got_header = false;
-    bool got_hash = false;
-    bool got_sig = false;
-
+    bool got_header = false, got_hash = false, got_sig = false;
     while (std::getline(is, line)) {
         if (line.empty()) continue;
         if (!got_header) {
-            if (line != "PLANUS v0.1") { err = "header invalido: " + line; return false; }
-            got_header = true;
-            continue;
+            if (line != "PLANUS v0.2") { err = "header invalido: " + line; return false; }
+            got_header = true; continue;
         }
         auto pos = line.find(':');
         if (pos == std::string::npos) { err = "linha sem ':': " + line; return false; }
@@ -64,7 +94,7 @@ bool deserialize_planus(const std::string& text, Planus& out, std::string& err) 
         if (key == "program") out.program = val;
         else if (key == "algorithms") out.algorithms = std::stoi(val);
         else if (key == "invariant") out.invariants.push_back(val);
-        else if (key == "hash") { out.hash = std::stoull(val, nullptr, 16); got_hash = true; }
+        else if (key == "hash") { out.hash = val; got_hash = true; }
         else if (key == "signature") { out.signature = val; got_sig = true; }
         else { err = "chave desconhecida: " + key; return false; }
     }
@@ -74,21 +104,11 @@ bool deserialize_planus(const std::string& text, Planus& out, std::string& err) 
     return true;
 }
 
-bool validate_planus(const Planus& p, std::string& err) {
-    uint64_t expected = compute_hash(p);
-    if (expected != p.hash) {
-        std::ostringstream os;
-        os << "hash invalido: esperado " << std::hex << expected
-           << ", encontrado " << p.hash;
-        err = os.str();
-        return false;
-    }
-    std::string expected_sig = compute_signature(p);
-    if (expected_sig != p.signature) {
-        err = "assinatura invalida: esperado '" + expected_sig + "', encontrado '" + p.signature + "'";
-        return false;
-    }
-    return true;
+bool validate_planus(const Planus& p, const std::string& public_key_hex, std::string& err) {
+    std::string expected = compute_hash(p);
+    if (expected.empty()) { err = "falha ao computar hash"; return false; }
+    if (expected != p.hash) { err = "hash invalido: esperado " + expected + ", encontrado " + p.hash; return false; }
+    return verify_signature(p, public_key_hex, err);
 }
 
 }

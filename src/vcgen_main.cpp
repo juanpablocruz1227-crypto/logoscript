@@ -8,18 +8,22 @@
 
 using namespace logos;
 
+static std::string read_file(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    std::stringstream ss; ss << f.rdbuf();
+    return ss.str();
+}
+
 int main(int argc, char** argv) {
-    if (argc < 3 || std::string(argv[2]) != "-o" || argc < 4) {
-        std::cerr << "Uso: " << argv[0] << " <arquivo.logos> -o <saida.planus>\n";
-        return 1;
+    if (argc < 4) { std::cerr << "Uso: " << argv[0] << " <arq.logos> -o <saida.planus> --key <priv.key>\n"; return 1; }
+    std::string input = argv[1], output, key_path;
+    for (int i = 2; i < argc; i++) {
+        if (std::string(argv[i]) == "-o" && i + 1 < argc) output = argv[++i];
+        else if (std::string(argv[i]) == "--key" && i + 1 < argc) key_path = argv[++i];
     }
-    std::string input = argv[1], output = argv[3];
+    if (output.empty() || key_path.empty()) { std::cerr << "Faltando -o ou --key\n"; return 1; }
 
-    std::ifstream file(input, std::ios::binary);
-    if (!file) { std::cerr << "Erro: nao abriu " << input << "\n"; return 1; }
-    std::stringstream ss; ss << file.rdbuf();
-    std::string source = ss.str();
-
+    std::string source = read_file(input);
     Lexer lexer(source);
     auto tokens = lexer.tokenize();
     if (lexer.hasError()) { std::cerr << "LEX: " << lexer.errorMessage() << "\n"; return 1; }
@@ -31,24 +35,18 @@ int main(int argc, char** argv) {
     TypeChecker tc(prog.get());
     if (!tc.check()) { std::cerr << "TYPE: " << tc.errorMessage() << "\n"; return 1; }
 
+    std::string private_key_hex;
+    { std::ifstream kf(key_path); if (!kf) { std::cerr << "Erro: " << key_path << "\n"; return 1; } std::getline(kf, private_key_hex); }
+
     Planus p;
     p.program = input;
     p.algorithms = (int)prog->algorithms.size();
-    p.invariants.push_back("SI_DUBIUM_REJECTED");
-    p.invariants.push_back("DUBIUM_PHYSICUS_REJECTED");
-    p.invariants.push_back("TYPE_COMPATIBLE");
+    p.invariants = {"SI_DUBIUM_REJECTED", "DUBIUM_PHYSICUS_REJECTED", "TYPE_COMPATIBLE"};
     p.hash = compute_hash(p);
-    p.signature = compute_signature(p);
+    p.signature = compute_signature(p, private_key_hex);
+    if (p.signature.empty()) { std::cerr << "Erro ao assinar\n"; return 1; }
 
-    std::ofstream out(output);
-    if (!out) { std::cerr << "Erro: nao criou " << output << "\n"; return 1; }
-    out << serialize_planus(p);
-    out.close();
-
-    std::cout << "PLANUS gerado: " << output << "\n";
-    std::cout << "  program: " << p.program << "\n";
-    std::cout << "  invariants: " << p.invariants.size() << "\n";
-    std::cout << "  hash: " << std::hex << p.hash << std::dec << "\n";
-    std::cout << "  signature: " << p.signature << "\n";
+    std::ofstream out(output); out << serialize_planus(p); out.close();
+    std::cout << "PLANUS v0.2 gerado: " << output << "\n  hash: " << p.hash << "\n  signature: " << p.signature.substr(0, 32) << "...\n";
     return 0;
 }

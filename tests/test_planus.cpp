@@ -1,86 +1,65 @@
 #include "planus.hpp"
 #include <iostream>
-#include <sstream>
 
 using namespace logos;
 
 static int failures = 0;
-
 static void check(const char* name, bool cond) {
     if (!cond) { std::cerr << "FAIL [" << name << "]\n"; failures++; }
     else std::cout << "PASS [" << name << "]\n";
 }
 
-static Planus make_sample() {
+int main() {
+    std::string priv, pub, err;
+    check("T01-keygen-ok", generate_keypair(priv, pub, err));
+    check("T02-privkey-128hex", priv.size() == 128);
+    check("T03-pubkey-64hex", pub.size() == 64);
+
+    std::string priv2, pub2;
+    generate_keypair(priv2, pub2, err);
+    check("T04-keygen-distinto", priv != priv2 && pub != pub2);
+
     Planus p;
     p.program = "sample.logos";
     p.algorithms = 1;
     p.invariants = {"SI_DUBIUM_REJECTED", "DUBIUM_PHYSICUS_REJECTED", "TYPE_COMPATIBLE"};
     p.hash = compute_hash(p);
-    p.signature = compute_signature(p);
-    return p;
-}
+    p.signature = compute_signature(p, priv);
 
-int main() {
-    // T1: FNV-1a determinístico
-    check("T1-fnv-deterministico", fnv1a("abc") == fnv1a("abc"));
+    check("T05-hash-64hex", p.hash.size() == 64);
+    check("T06-sig-128hex", p.signature.size() == 128);
+    check("T07-hash-deterministico", compute_hash(p) == p.hash);
+    check("T08-sig-deterministico", compute_signature(p, priv) == p.signature);
 
-    // T2: FNV-1a sensível a mudança
-    check("T2-fnv-sensivel", fnv1a("abc") != fnv1a("abd"));
+    Planus p_tamp = p; p_tamp.program = "evil.logos";
+    check("T09-hash-sensivel", compute_hash(p_tamp) != p.hash);
+    check("T10-verify-ok", verify_signature(p, pub, err));
 
-    // T3: hash do Planus determinístico
-    Planus p = make_sample();
-    check("T3-hash-deterministico", compute_hash(p) == compute_hash(p));
+    Planus p_tamp2 = p; p_tamp2.program = "evil.logos";
+    check("T11-verify-falha-conteudo", !verify_signature(p_tamp2, pub, err));
 
-    // T4: assinatura derivada do hash
-    check("T4-sig-contem-hash-prefix", p.signature.find("LOGOS-V0.1-") == 0);
+    Planus p_tamp3 = p;
+    if (p_tamp3.signature.size() > 10) p_tamp3.signature[10] = (p_tamp3.signature[10] == 'a' ? 'b' : 'a');
+    check("T12-verify-falha-assinatura", !verify_signature(p_tamp3, pub, err));
+    check("T13-verify-falha-chave", !verify_signature(p, pub2, err));
 
-    // T5: serialize/desserialize roundtrip
     std::string text = serialize_planus(p);
-    Planus p2;
-    std::string err;
-    bool ok = deserialize_planus(text, p2, err);
-    check("T5-roundtrip-ok", ok);
-    check("T5-program", p2.program == p.program);
-    check("T5-algorithms", p2.algorithms == p.algorithms);
-    check("T5-invariants", p2.invariants == p.invariants);
-    check("T5-hash", p2.hash == p.hash);
-    check("T5-signature", p2.signature == p.signature);
+    Planus p2; std::string derr;
+    check("T14-roundtrip-ok", deserialize_planus(text, p2, derr));
+    check("T15-roundtrip-program", p2.program == p.program);
+    check("T16-roundtrip-hash", p2.hash == p.hash);
+    check("T17-roundtrip-sig", p2.signature == p.signature);
+    check("T18-validate-ok", validate_planus(p2, pub, err));
 
-    // T6: validate OK para Planus intacto
-    std::string verr;
-    check("T6-validate-ok", validate_planus(p2, verr));
+    Planus p_bad = p2;
+    if (p_bad.hash.size() > 5) p_bad.hash[5] = (p_bad.hash[5] == '0' ? '1' : '0');
+    check("T19-validate-falha-hash", !validate_planus(p_bad, pub, err));
+    check("T20-validate-falha-chave", !validate_planus(p2, pub2, err));
 
-    // T7: adulteração do program → hash quebra
-    Planus tampered = p2;
-    tampered.program = "evil.logos";
-    std::string verr2;
-    check("T7-detecta-program-adulterado", !validate_planus(tampered, verr2));
-
-    // T8: adulteração do invariants → hash quebra
-    Planus tampered2 = p2;
-    tampered2.invariants[0] = "FAKE_INVARIANT";
-    std::string verr3;
-    check("T8-detecta-invariante-adulterada", !validate_planus(tampered2, verr3));
-
-    // T9: assinatura adulterada → detectada
-    Planus tampered3 = p2;
-    tampered3.signature = "LOGOS-V0.1-DEADBEEFDEADBEEF";
-    std::string verr4;
-    check("T9-detecta-signature-adulterada", !validate_planus(tampered3, verr4));
-
-    // T10: desserialização de header errado
-    Planus dummy;
-    std::string err5;
-    check("T10-rejeita-header-errado",
-          !deserialize_planus("PLANUS v9.9\nprogram:x\n", dummy, err5));
-
-    // T11: serialização inclui todas as linhas obrigatórias
-    check("T11-serialize-tem-header", text.find("PLANUS v0.1") != std::string::npos);
-    check("T11-serialize-tem-hash", text.find("hash:") != std::string::npos);
-    check("T11-serialize-tem-sig", text.find("signature:") != std::string::npos);
+    Planus p_old; std::string old_err;
+    check("T21-rejeita-v0.1", !deserialize_planus("PLANUS v0.1\nprogram:x\n", p_old, old_err));
 
     std::cout << "\n===============================\n";
-    if (failures == 0) { std::cout << "TODOS OS TESTES DE PLANUS PASSARAM.\n"; return 0; }
+    if (failures == 0) { std::cout << "TODOS OS TESTES DE PLANUS v0.2 PASSARAM.\n"; return 0; }
     std::cout << failures << " FALHA(S).\n"; return 1;
 }
